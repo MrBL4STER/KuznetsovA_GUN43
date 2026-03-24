@@ -147,24 +147,56 @@ namespace Tanks
         }
 
         //Проверка, нужно-ли включать трейл и звук скольжения
-        private void CheckForWheelSpin()
-        {
-            for (int i = 0; i < 4; i++)
-            {
-                var wheelHit = _wheels[i].GetGroundHit;
-                //Скользит-ли колесо по трассе
-                if (Mathf.Abs(Mathf.Max(wheelHit.forwardSlip, wheelHit.sidewaysSlip)) >= _slipLimit)
-                {
-                    if (_skidAudioSource.isPlaying) continue;
-                    _skidAudioSource.Play();
-                }
-                //Если скольжения нет - выключаем звук и трейл
-                if (!_skidAudioSource.isPlaying) continue;
-                _skidAudioSource.Stop();
-            }
-        }
+            [Header("Sound Settings")]
+            [SerializeField] private float _maxVolume = 0.5f;
+            [SerializeField] private float _fadeSpeed = 2f;
+            [SerializeField] private float _minSpeed = 30f;  // Минимальная скорость 30 км/ч
 
-        private void Update()
+            private float _currentVolume = 0f;
+
+            private void CheckForWheelSpin()
+            {
+                float turnInput = Mathf.Abs(_controller.TankRotate);
+                float brakeInput = Mathf.Abs(Mathf.Min(0, _controller.Acceleration));
+                float speed = CurrentSpeed;
+                
+                // Звук работает ТОЛЬКО от 30 км/ч и выше
+                bool isMoving = speed >= _minSpeed;
+                bool isTurning = turnInput > 0.2f && isMoving;
+                bool isBraking = brakeInput > 0.1f && isMoving;
+                
+                float targetVolume = 0f;
+                
+                // Рассчитываем целевую громкость только если скорость >= 30 км/ч
+                if (isMoving && (isTurning || isBraking))
+                {
+                    // Громкость зависит от резкости поворота/торможения
+                    float intensity = Mathf.Max(turnInput, brakeInput);
+                    targetVolume = Mathf.Lerp(0.2f, _maxVolume, intensity);
+                }
+                
+                // Плавно меняем громкость
+                _currentVolume = Mathf.Lerp(_currentVolume, targetVolume, Time.deltaTime * _fadeSpeed);
+                
+                // Управляем звуком
+                if (_currentVolume > 0.05f)
+                {
+                    _skidAudioSource.volume = _currentVolume;
+                    
+                    if (!_skidAudioSource.isPlaying)
+                    {
+                        _skidAudioSource.loop = true;
+                        _skidAudioSource.Play();
+                    }
+                }
+                else
+                {
+                    if (_skidAudioSource.isPlaying)
+                    {
+                        _skidAudioSource.Stop();
+                    }
+                }
+            }        private void Update()
         {
             for (int i = 0, iMax = _wheels.Length; i < iMax; i++)
                 _wheels[i].UpdateVisual();
